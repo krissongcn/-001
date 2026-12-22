@@ -1,5 +1,3 @@
-import java.util.Base64
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -25,7 +23,7 @@ val decodeEncodedAssets by tasks.registering {
                 require(parts.size == 2) { "Bad encoded asset name: ${file.name}" }
                 val target = File(outRoot, "${parts[0]}/${parts[1]}")
                 target.parentFile.mkdirs()
-                target.writeBytes(Base64.getMimeDecoder().decode(file.readText()))
+                target.writeBytes(java.util.Base64.getMimeDecoder().decode(file.readText()))
             }
     }
 }
@@ -42,7 +40,7 @@ android {
     }
     sourceSets {
         getByName("main") {
-            res.srcDir(decodeEncodedAssets)
+            res.srcDir(generatedResDir)
         }
     }
     buildFeatures { compose = true }
@@ -51,6 +49,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+// Make sure the encoded images are decoded before any resource processing runs.
+tasks.matching { task ->
+    task.name == "preBuild" ||
+        (task.name.startsWith("merge") && task.name.endsWith("Resources")) ||
+        (task.name.startsWith("process") && task.name.endsWith("Resources")) ||
+        (task.name.startsWith("package") && task.name.endsWith("Resources")) ||
+        task.name.startsWith("generate") && task.name.endsWith("RFile")
+}.configureEach {
+    dependsOn(decodeEncodedAssets)
 }
 
 dependencies {
