@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+import java.util.Base64
+
 // Logo and launcher-icon images are stored in ../encoded-assets as Base64 text
 // files named "<res-folder>__<file-name>.b64" (e.g. drawable-nodpi__logo_nikon.png.b64).
 // This task decodes them into a generated res directory before resources are processed.
@@ -23,7 +25,7 @@ val decodeEncodedAssets by tasks.registering {
                 require(parts.size == 2) { "Bad encoded asset name: ${file.name}" }
                 val target = File(outRoot, "${parts[0]}/${parts[1]}")
                 target.parentFile.mkdirs()
-                target.writeBytes(java.util.Base64.getMimeDecoder().decode(file.readText()))
+                target.writeBytes(Base64.getMimeDecoder().decode(file.readText()))
             }
     }
 }
