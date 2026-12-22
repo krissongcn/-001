@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,7 +41,27 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val brands = listOf("Nikon", "Canon", "SONY", "FUJIFILM", "Leica", "Panasonic", "OM SYSTEM", "Olympus", "Hasselblad", "RICOH", "自定义文字", "不显示")
+private data class BrandOption(val name: String, val logoRes: Int? = null, val logoDarkRes: Int? = null)
+
+private val brands = listOf(
+    BrandOption("Nikon", R.drawable.logo_nikon),
+    BrandOption("Canon", R.drawable.logo_canon),
+    BrandOption("SONY", R.drawable.logo_sony, R.drawable.logo_sony_dark),
+    BrandOption("FUJIFILM", R.drawable.logo_fujifilm, R.drawable.logo_fujifilm_dark),
+    BrandOption("Leica", R.drawable.logo_leica),
+    BrandOption("Panasonic", R.drawable.logo_panasonic, R.drawable.logo_panasonic_dark),
+    BrandOption("LUMIX", R.drawable.logo_lumix, R.drawable.logo_lumix_dark),
+    BrandOption("Olympus", R.drawable.logo_olympus, R.drawable.logo_olympus_dark),
+    BrandOption("OM SYSTEM"),
+    BrandOption("Hasselblad", R.drawable.logo_hasselblad, R.drawable.logo_hasselblad_dark),
+    BrandOption("RICOH", R.drawable.logo_ricoh),
+    BrandOption("PENTAX", R.drawable.logo_pentax),
+    BrandOption("DJI", R.drawable.logo_dji, R.drawable.logo_dji_dark),
+    BrandOption("XMAGE", R.drawable.logo_xmage, R.drawable.logo_xmage_dark),
+    BrandOption("Apple", R.drawable.logo_apple),
+    BrandOption("自定义文字"),
+    BrandOption("不显示")
+)
 private val frameColors = listOf("白色" to Color.WHITE, "黑色" to Color.BLACK, "暖灰" to Color.rgb(235, 231, 222), "香槟金" to Color.rgb(194, 164, 111))
 
 class MainActivity : ComponentActivity() {
@@ -77,7 +99,7 @@ private fun EditorScreen() {
 
     Column(Modifier.fillMaxSize().background(ComposeColor(0xFFF4F4F2)).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("CAMERA FRAME", fontSize = 12.sp, letterSpacing = 3.sp, color = ComposeColor.DarkGray)
-        Text("相机边框水印", fontSize = 27.sp, fontWeight = FontWeight.Bold)
+        Text("张强", fontSize = 27.sp, fontWeight = FontWeight.Bold)
         Text("为照片添加相机品牌边框 · 本地处理 · 高清导出", color = ComposeColor.Gray, fontSize = 13.sp)
         Spacer(Modifier.height(16.dp))
         Button(onClick = { photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Text(if (source == null) "选择照片" else "更换照片") }
@@ -91,7 +113,24 @@ private fun EditorScreen() {
         Spacer(Modifier.height(18.dp))
         SectionTitle("01 / 相机品牌")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            brands.forEach { item -> FilterChip(selected = brand == item, onClick = { brand = item }, label = { Text(item) }) }
+            brands.forEach { item ->
+                FilterChip(
+                    selected = brand == item.name,
+                    onClick = { brand = item.name },
+                    label = {
+                        if (item.logoRes != null) {
+                            Image(
+                                painter = painterResource(item.logoRes),
+                                contentDescription = item.name,
+                                modifier = Modifier.height(20.dp).widthIn(max = 88.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                        } else {
+                            Text(item.name)
+                        }
+                    }
+                )
+            }
         }
         if (brand == "自定义文字") TextField(customBrand, { customBrand = it }, label = { Text("自定义品牌文字") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Spacer(Modifier.height(12.dp))
@@ -117,7 +156,10 @@ private fun EditorScreen() {
             val input = source ?: return@Button
             busy = true
             scope.launch {
-                output = withContext(Dispatchers.Default) { renderFrame(input, brand, customBrand, model, lens, settings, note, frameColor, frameWidth) }
+                val option = brands.firstOrNull { it.name == brand }
+                val logoRes = if (frameColor == Color.BLACK) option?.logoDarkRes ?: option?.logoRes else option?.logoRes
+                val logo = logoRes?.let { BitmapFactory.decodeResource(context.resources, it) }
+                output = withContext(Dispatchers.Default) { renderFrame(input, brand, customBrand, model, lens, settings, note, frameColor, frameWidth, logo) }
                 busy = false
                 message = "预览已生成，可保存到相册"
             }
@@ -132,13 +174,13 @@ private fun EditorScreen() {
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = ComposeColor(0xFF333333)), shape = RoundedCornerShape(12.dp)) { Text("保存高清照片") }
         if (message.isNotBlank()) Text(message, color = ComposeColor(0xFF38734B), modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(20.dp))
-        Text("提示：内置品牌选项使用文字字标呈现，不包含厂商官方图形商标。可在后续版本加入你拥有使用权的透明 PNG / SVG Logo。", fontSize = 11.sp, color = ComposeColor.Gray)
+        Text("提示：品牌 Logo 使用你提供的图片，黑色边框时会自动切换为浅色版本。", fontSize = 11.sp, color = ComposeColor.Gray)
     }
 }
 
 @Composable private fun SectionTitle(text: String) { Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp); Spacer(Modifier.height(8.dp)) }
 
-private fun renderFrame(src: Bitmap, brand: String, custom: String, model: String, lens: String, settings: String, note: String, color: Int, ratio: Float): Bitmap {
+private fun renderFrame(src: Bitmap, brand: String, custom: String, model: String, lens: String, settings: String, note: String, color: Int, ratio: Float, logo: Bitmap? = null): Bitmap {
     val scale = src.width.coerceAtMost(src.height).toFloat()
     val margin = (scale * ratio).toInt().coerceAtLeast(36)
     val top = (margin * 0.34f).toInt()
@@ -156,7 +198,19 @@ private fun renderFrame(src: Bitmap, brand: String, custom: String, model: Strin
     val baseline = top + src.height + margin * 0.48f
     p.textSize = margin * 0.34f
     val brandText = when (brand) { "不显示" -> ""; "自定义文字" -> custom; else -> brand }
-    if (brandText.isNotBlank()) canvas.drawText(brandText, pad, baseline, p)
+    if (logo != null && brand != "不显示" && brand != "自定义文字") {
+        var logoHeight = margin * 0.34f
+        var logoWidth = logoHeight * logo.width / logo.height
+        val maxLogoWidth = margin * 2.4f
+        if (logoWidth > maxLogoWidth) {
+            logoWidth = maxLogoWidth
+            logoHeight = logoWidth * logo.height / logo.width
+        }
+        val logoRect = RectF(pad, baseline - logoHeight, pad + logoWidth, baseline)
+        canvas.drawBitmap(logo, null, logoRect, imagePaint)
+    } else if (brandText.isNotBlank()) {
+        canvas.drawText(brandText, pad, baseline, p)
+    }
     p.textSize = margin * 0.20f
     p.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
     val modelText = model.trim()

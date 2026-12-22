@@ -1,7 +1,33 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Logo and launcher-icon images are stored in ../encoded-assets as Base64 text
+// files named "<res-folder>__<file-name>.b64" (e.g. drawable-nodpi__logo_nikon.png.b64).
+// This task decodes them into a generated res directory before resources are processed.
+val encodedAssetsDir = layout.projectDirectory.dir("../encoded-assets")
+val generatedResDir = layout.buildDirectory.dir("generated/encodedRes")
+val decodeEncodedAssets by tasks.registering {
+    inputs.dir(encodedAssetsDir)
+    outputs.dir(generatedResDir)
+    doLast {
+        val outRoot = generatedResDir.get().asFile
+        outRoot.deleteRecursively()
+        outRoot.mkdirs()
+        encodedAssetsDir.asFile.listFiles { file -> file.name.endsWith(".b64") }
+            ?.sortedBy { it.name }
+            ?.forEach { file ->
+                val parts = file.name.removeSuffix(".b64").split("__", limit = 2)
+                require(parts.size == 2) { "Bad encoded asset name: ${file.name}" }
+                val target = File(outRoot, "${parts[0]}/${parts[1]}")
+                target.parentFile.mkdirs()
+                target.writeBytes(Base64.getMimeDecoder().decode(file.readText()))
+            }
+    }
 }
 
 android {
@@ -11,8 +37,13 @@ android {
         applicationId = "com.kris.cameraframe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+    }
+    sourceSets {
+        getByName("main") {
+            res.srcDir(decodeEncodedAssets)
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
